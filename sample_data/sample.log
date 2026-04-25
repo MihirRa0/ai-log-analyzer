@@ -1,0 +1,89 @@
+# Sample log file for AI Log Analyzer testing
+# Format: YYYY-MM-DD HH:MM:SS LEVEL ServiceName Message
+
+2026-04-01 08:00:01 INFO AuthService User login successful: user_id=1042
+2026-04-01 08:00:15 INFO PaymentService Payment initiated: order_id=ORD-8821 amount=149.99
+2026-04-01 08:01:02 WARNING AuthService Failed login attempt: user_id=9981 ip=192.168.1.55
+2026-04-01 08:01:30 ERROR PaymentService Database connection timeout after 30s
+2026-04-01 08:01:31 ERROR PaymentService Database connection timeout after 30s
+2026-04-01 08:02:00 INFO OrderService Order created: order_id=ORD-8821
+2026-04-01 08:02:45 ERROR PaymentService Database connection timeout after 30s
+2026-04-01 08:03:00 INFO AuthService Token refresh successful: user_id=1042
+2026-04-01 08:03:12 WARNING OrderService Inventory low: product_id=PRD-441 stock=3
+2026-04-01 08:04:00 ERROR DatabaseService Connection pool exhausted: pool_size=20 waiting=45
+2026-04-01 08:04:01 ERROR PaymentService Failed to process payment: order_id=ORD-8821 reason=db_unavailable
+2026-04-01 08:04:30 INFO NotificationService Email sent: user_id=1042 template=order_confirmation
+2026-04-01 08:05:00 INFO AuthService User logout: user_id=1042
+2026-04-01 08:05:22 ERROR DatabaseService Connection pool exhausted: pool_size=20 waiting=67
+2026-04-01 08:06:00 INFO OrderService Order status updated: order_id=ORD-8821 status=pending_payment
+2026-04-01 08:06:45 WARNING PaymentService Retry attempt 1/3 for order_id=ORD-8821
+2026-04-01 08:07:00 ERROR PaymentService Database connection timeout after 30s
+2026-04-01 08:07:30 WARNING PaymentService Retry attempt 2/3 for order_id=ORD-8821
+2026-04-01 08:08:00 ERROR PaymentService Database connection timeout after 30s
+2026-04-01 08:08:30 WARNING PaymentService Retry attempt 3/3 for order_id=ORD-8821
+2026-04-01 08:09:00 ERROR PaymentService Max retries exceeded: order_id=ORD-8821 marking=failed
+2026-04-01 08:09:01 ERROR OrderService Payment failed for order_id=ORD-8821 rolling back
+2026-04-01 08:10:00 INFO DatabaseService Connection pool recovered: active_connections=4
+2026-04-01 08:10:30 INFO PaymentService Payment retry queue processing started
+2026-04-01 08:11:00 INFO AuthService User login successful: user_id=2091
+2026-04-01 08:11:15 INFO PaymentService Payment initiated: order_id=ORD-8822 amount=74.50
+2026-04-01 08:11:45 INFO PaymentService Payment successful: order_id=ORD-8822 txn_id=TXN-99123
+2026-04-01 08:12:00 INFO OrderService Order fulfilled: order_id=ORD-8822
+2026-04-01 09:00:00 INFO AuthService Scheduled token cleanup completed: removed=142
+2026-04-01 09:00:15 WARNING AuthService Unusual login pattern detected: user_id=3310 attempts=5
+2026-04-01 09:01:00 ERROR AuthService Account locked: user_id=3310 reason=too_many_failed_attempts
+2026-04-01 09:01:30 INFO NotificationService SMS sent: user_id=3310 template=account_locked
+2026-04-01 09:02:00 ERROR CacheService Redis connection failed: host=localhost port=6379
+2026-04-01 09:02:01 WARNING OrderService Cache miss fallback to DB: key=product_catalog
+2026-04-01 09:02:30 ERROR CacheService Redis connection failed: host=localhost port=6379
+2026-04-01 09:03:00 INFO CacheService Redis reconnected successfully
+2026-04-01 09:03:30 INFO OrderService Product catalog cached successfully: ttl=3600
+2026-04-01 10:00:00 INFO ReportService Daily report generation started
+2026-04-01 10:05:00 INFO ReportService Daily report generated: records=15420 duration=300s
+2026-04-01 10:05:30 ERROR NotificationService Failed to send email: user_id=4421 error=smtp_timeout
+2026-04-01 10:06:00 ERROR NotificationService Failed to send email: user_id=5512 error=smtp_timeout
+2026-04-01 10:06:30 ERROR NotificationService Failed to send email: user_id=6603 error=smtp_timeout
+2026-04-01 10:07:00 ERROR NotificationService SMTP server unreachable: host=smtp.internal port=587
+2026-04-01 10:07:01 WARNING ReportService Report delivery delayed: smtp_unavailable
+2026-04-01 10:10:00 INFO NotificationService SMTP connection restored
+2026-04-01 10:10:30 INFO NotificationService Queued emails flushed: count=3
+2026-04-01 11:00:00 INFO AuthService User login successful: user_id=7741
+2026-04-01 11:00:45 INFO PaymentService Payment initiated: order_id=ORD-8830 amount=299.00
+2026-04-01 11:01:00 INFO PaymentService Payment successful: order_id=ORD-8830 txn_id=TXN-99201
+2026-04-01 11:01:30 INFO OrderService Order fulfilled: order_id=ORD-8830
+2026-04-01 12:00:00 WARNING DatabaseService Slow query detected: duration=4200ms table=orders
+2026-04-01 12:00:01 WARNING DatabaseService Slow query detected: duration=5100ms table=orders
+2026-04-01 12:00:02 WARNING DatabaseService Slow query detected: duration=6800ms table=orders
+2026-04-01 12:01:00 ERROR DatabaseService Query timeout: table=orders duration=30000ms
+2026-04-01 12:01:01 ERROR OrderService Failed to fetch order history: user_id=7741 reason=db_timeout
+2026-04-01 12:01:02 ERROR OrderService Failed to fetch order history: user_id=2091 reason=db_timeout
+2026-04-01 12:02:00 INFO DatabaseService Index rebuild started: table=orders
+2026-04-01 12:04:30 INFO DatabaseService Index rebuild completed: table=orders duration=150s
+2026-04-01 12:05:00 INFO DatabaseService Query performance restored: avg_duration=45ms
+2026-04-01 13:00:00 INFO AuthService Scheduled session cleanup completed: removed=89
+2026-04-01 14:00:00 INFO PaymentService Batch payment processing started: count=231
+2026-04-01 14:05:00 INFO PaymentService Batch payment processing completed: success=228 failed=3
+2026-04-01 14:05:01 WARNING PaymentService Failed batch payments logged: order_ids=ORD-7710,ORD-7711,ORD-7712
+2026-04-01 15:00:00 ERROR SearchService Elasticsearch cluster unreachable: nodes=3 available=0
+2026-04-01 15:00:01 ERROR SearchService Search index unavailable: falling back to DB search
+2026-04-01 15:00:30 WARNING OrderService Search degraded: using slow DB query fallback
+2026-04-01 15:05:00 INFO SearchService Elasticsearch cluster recovered: nodes=3 available=3
+2026-04-01 15:05:30 INFO SearchService Search index back online
+2026-04-01 16:00:00 INFO AuthService User login successful: user_id=9901
+2026-04-01 16:00:30 ERROR PaymentService Fraud detection triggered: order_id=ORD-8900 user_id=9901
+2026-04-01 16:00:31 INFO PaymentService Order flagged for manual review: order_id=ORD-8900
+2026-04-01 16:01:00 INFO NotificationService Email sent: user_id=9901 template=fraud_review
+2026-04-01 17:00:00 INFO ReportService Hourly metrics snapshot saved
+2026-04-01 18:00:00 INFO ReportService Hourly metrics snapshot saved
+2026-04-01 19:00:00 INFO ReportService Hourly metrics snapshot saved
+2026-04-01 20:00:00 WARNING AuthService High login volume detected: logins_per_minute=342
+2026-04-01 20:00:30 INFO AuthService Rate limiting activated: threshold=300rpm
+2026-04-01 20:01:00 ERROR AuthService Rate limit exceeded for ip=203.0.113.42 requests_blocked=89
+2026-04-01 20:02:00 INFO AuthService Traffic normalized: logins_per_minute=187
+2026-04-01 20:02:30 INFO AuthService Rate limiting deactivated
+2026-04-01 21:00:00 INFO DatabaseService Nightly backup started
+2026-04-01 21:30:00 INFO DatabaseService Nightly backup completed: size=2.4GB duration=1800s
+2026-04-01 22:00:00 INFO ReportService Daily summary report sent to admin
+2026-04-01 23:00:00 INFO AuthService Daily active users: count=1842
+2026-04-01 23:00:01 INFO OrderService Daily orders processed: count=412 revenue=48291.50
+2026-04-01 23:00:02 INFO PaymentService Daily payment success rate: 98.3%

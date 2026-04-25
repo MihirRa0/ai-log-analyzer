@@ -1,0 +1,880 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Log Analyzer</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:       #0d0f12;
+    --surface:  #13161b;
+    --border:   #1f2430;
+    --border2:  #2a3040;
+    --text:     #cdd6f4;
+    --muted:    #6c7086;
+    --accent:   #89b4fa;
+    --green:    #a6e3a1;
+    --yellow:   #f9e2af;
+    --red:      #f38ba8;
+    --orange:   #fab387;
+    --mono:     'IBM Plex Mono', monospace;
+    --sans:     'IBM Plex Sans', sans-serif;
+  }
+
+  html, body { height: 100%; background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 14px; line-height: 1.6; }
+
+  /* ── Layout ── */
+  .shell { display: grid; grid-template-columns: 220px 1fr; grid-template-rows: 48px 1fr; height: 100vh; }
+  .topbar { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 0 20px; border-bottom: 1px solid var(--border); background: var(--surface); }
+  .topbar-logo { font-family: var(--mono); font-size: 13px; font-weight: 500; color: var(--accent); letter-spacing: 0.05em; }
+  .topbar-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); box-shadow: 0 0 6px var(--green); }
+  .topbar-status { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .topbar-spacer { flex: 1; }
+  .topbar-time { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+
+  .sidebar { border-right: 1px solid var(--border); background: var(--surface); padding: 16px 0; display: flex; flex-direction: column; gap: 2px; overflow-y: auto; }
+  .nav-section { font-family: var(--mono); font-size: 10px; color: var(--muted); letter-spacing: 0.1em; text-transform: uppercase; padding: 12px 16px 6px; }
+  .nav-item { display: flex; align-items: center; gap: 10px; padding: 8px 16px; cursor: pointer; border-left: 2px solid transparent; transition: all 0.15s; font-size: 13px; color: var(--muted); }
+  .nav-item:hover { color: var(--text); background: rgba(137,180,250,0.05); }
+  .nav-item.active { color: var(--accent); border-left-color: var(--accent); background: rgba(137,180,250,0.08); }
+  .nav-icon { width: 14px; height: 14px; opacity: 0.7; flex-shrink: 0; }
+
+  .main { overflow-y: auto; padding: 24px; display: flex; flex-direction: column; gap: 20px; }
+
+  /* ── Panels ── */
+  .panel { display: none; flex-direction: column; gap: 20px; }
+  .panel.active { display: flex; }
+
+  /* ── Cards ── */
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
+  .card-header { padding: 14px 18px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 10px; }
+  .card-title { font-family: var(--mono); font-size: 12px; font-weight: 500; color: var(--text); letter-spacing: 0.03em; }
+  .card-body { padding: 18px; }
+
+  /* ── Stat row ── */
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .stat { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+  .stat-label { font-family: var(--mono); font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 8px; }
+  .stat-value { font-family: var(--mono); font-size: 26px; font-weight: 500; line-height: 1; }
+  .stat-value.blue { color: var(--accent); }
+  .stat-value.green { color: var(--green); }
+  .stat-value.red { color: var(--red); }
+  .stat-value.yellow { color: var(--yellow); }
+
+  /* ── Upload zone ── */
+  .upload-zone { border: 1px dashed var(--border2); border-radius: 8px; padding: 40px; text-align: center; cursor: pointer; transition: all 0.2s; position: relative; }
+  .upload-zone:hover, .upload-zone.drag { border-color: var(--accent); background: rgba(137,180,250,0.04); }
+  .upload-zone input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+  .upload-icon { font-size: 28px; margin-bottom: 10px; }
+  .upload-text { font-size: 13px; color: var(--muted); }
+  .upload-text strong { color: var(--accent); font-weight: 500; }
+
+  /* ── Buttons ── */
+  .btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 6px; border: 1px solid var(--border2); background: transparent; color: var(--text); font-family: var(--sans); font-size: 13px; cursor: pointer; transition: all 0.15s; }
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .btn-primary { background: var(--accent); color: #0d0f12; border-color: var(--accent); font-weight: 500; }
+  .btn-primary:hover { background: #b4ccff; border-color: #b4ccff; color: #0d0f12; }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  /* ── Filters ── */
+  .filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
+  .field { display: flex; flex-direction: column; gap: 5px; }
+  .field label { font-family: var(--mono); font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
+  select, input[type=text], input[type=datetime-local] {
+    background: var(--bg); border: 1px solid var(--border2); border-radius: 6px;
+    color: var(--text); font-family: var(--sans); font-size: 13px;
+    padding: 7px 10px; outline: none; transition: border-color 0.15s;
+  }
+  select:focus, input:focus { border-color: var(--accent); }
+  select { min-width: 110px; }
+
+  /* ── Table ── */
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  thead th { font-family: var(--mono); font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; padding: 8px 12px; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  tbody tr { border-bottom: 1px solid var(--border); transition: background 0.1s; }
+  tbody tr:hover { background: rgba(137,180,250,0.04); }
+  td { padding: 9px 12px; vertical-align: top; font-family: var(--mono); font-size: 12px; }
+  td.message { font-family: var(--sans); font-size: 12px; color: var(--muted); max-width: 380px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* ── Level badges ── */
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-family: var(--mono); font-size: 10px; font-weight: 500; letter-spacing: 0.05em; }
+  .badge-ERROR   { background: rgba(243,139,168,0.15); color: var(--red); }
+  .badge-WARNING { background: rgba(249,226,175,0.15); color: var(--yellow); }
+  .badge-INFO    { background: rgba(166,227,161,0.15); color: var(--green); }
+  .badge-DEBUG   { background: rgba(137,180,250,0.12); color: var(--accent); }
+  .badge-CRITICAL{ background: rgba(250,179,135,0.15); color: var(--orange); }
+
+  /* ── Pagination ── */
+  .pagination { display: flex; align-items: center; gap: 8px; justify-content: flex-end; }
+  .page-info { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+
+  /* ── Chart bars ── */
+  .bar-chart { display: flex; align-items: flex-end; gap: 3px; height: 120px; padding: 10px 0 0; }
+  .bar-col { display: flex; flex-direction: column; align-items: center; gap: 4px; flex: 1; }
+  .bar { width: 100%; background: var(--red); border-radius: 3px 3px 0 0; opacity: 0.8; transition: opacity 0.15s; min-height: 2px; }
+  .bar:hover { opacity: 1; }
+  .bar-label { font-family: var(--mono); font-size: 9px; color: var(--muted); white-space: nowrap; transform: rotate(-45deg); transform-origin: top right; }
+
+  /* ── Error list ── */
+  .error-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+  .error-row:last-child { border-bottom: none; }
+  .error-count { font-family: var(--mono); font-size: 18px; font-weight: 500; color: var(--red); min-width: 44px; text-align: right; }
+  .error-info { flex: 1; min-width: 0; }
+  .error-msg { font-size: 13px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .error-svc { font-family: var(--mono); font-size: 10px; color: var(--muted); margin-top: 2px; }
+
+  /* ── Search ── */
+  .search-input-wrap { display: flex; gap: 10px; }
+  .search-input-wrap input { flex: 1; }
+  .results-list { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+  .result-card { background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 12px 14px; }
+  .result-top { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+  .result-score { font-family: var(--mono); font-size: 10px; color: var(--accent); }
+  .result-msg { font-size: 13px; color: var(--text); }
+
+  /* ── Ask / RAG ── */
+  .ask-wrap { display: flex; flex-direction: column; gap: 12px; }
+  .ask-wrap textarea { background: var(--bg); border: 1px solid var(--border2); border-radius: 6px; color: var(--text); font-family: var(--sans); font-size: 13px; padding: 10px 12px; resize: vertical; outline: none; min-height: 80px; transition: border-color 0.15s; }
+  .ask-wrap textarea:focus { border-color: var(--accent); }
+  .answer-box { background: var(--bg); border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 6px; padding: 14px 16px; font-size: 13px; line-height: 1.7; white-space: pre-wrap; color: var(--text); }
+
+  /* ── Toast ── */
+  .toast { position: fixed; bottom: 24px; right: 24px; padding: 10px 16px; border-radius: 8px; font-family: var(--mono); font-size: 12px; z-index: 999; opacity: 0; transform: translateY(8px); transition: all 0.25s; pointer-events: none; }
+  .toast.show { opacity: 1; transform: translateY(0); }
+  .toast.ok  { background: rgba(166,227,161,0.15); border: 1px solid var(--green); color: var(--green); }
+  .toast.err { background: rgba(243,139,168,0.15); border: 1px solid var(--red);   color: var(--red); }
+
+  /* ── Loading spinner ── */
+  .spin { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--border2); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.6s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── Empty state ── */
+  .empty { text-align: center; padding: 40px; color: var(--muted); font-size: 13px; }
+
+  /* ── Anomaly row ── */
+  .anomaly-spike td { color: var(--red) !important; }
+
+  /* ── Upload result ── */
+  .upload-result { background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 14px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .upload-stat { text-align: center; }
+  .upload-stat-val { font-family: var(--mono); font-size: 22px; font-weight: 500; }
+  .upload-stat-lbl { font-family: var(--mono); font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; margin-top: 2px; }
+
+  @media (max-width: 768px) {
+    .shell { grid-template-columns: 1fr; grid-template-rows: 48px auto 1fr; }
+    .sidebar { grid-row: 2; flex-direction: row; overflow-x: auto; padding: 0 8px; border-right: none; border-bottom: 1px solid var(--border); }
+    .nav-section { display: none; }
+    .stats { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body>
+
+<div class="shell">
+
+  <!-- Top bar -->
+  <header class="topbar">
+    <span class="topbar-logo">▸ log_analyzer</span>
+    <div class="topbar-dot" id="statusDot"></div>
+    <span class="topbar-status" id="statusText">connecting...</span>
+    <div class="topbar-spacer"></div>
+    <span class="topbar-time" id="clock"></span>
+  </header>
+
+  <!-- Sidebar -->
+  <nav class="sidebar">
+    <div class="nav-section">Monitor</div>
+    <div class="nav-item active" data-panel="upload">
+      <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
+        <path d="M8 10V3M5 6l3-3 3 3M2 12v1a1 1 0 001 1h10a1 1 0 001-1v-1"/>
+      </svg>
+      Upload
+    </div>
+    <div class="nav-item" data-panel="logs">
+      <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
+        <rect x="2" y="2" width="12" height="12" rx="1.5"/><path d="M5 5h6M5 8h6M5 11h4"/>
+      </svg>
+      Logs
+    </div>
+    <div class="nav-section">Analytics</div>
+    <div class="nav-item" data-panel="summary">
+      <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
+        <path d="M2 12l4-4 3 3 5-6"/><circle cx="14" cy="5" r="1.5"/>
+      </svg>
+      Error Summary
+    </div>
+    <div class="nav-item" data-panel="trends">
+      <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
+        <rect x="2" y="9" width="3" height="5" rx="1"/><rect x="6.5" y="5" width="3" height="9" rx="1"/><rect x="11" y="2" width="3" height="12" rx="1"/>
+      </svg>
+      Trends
+    </div>
+    <div class="nav-item" data-panel="anomalies">
+      <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
+        <path d="M8 2l1.5 4.5H14l-3.7 2.7 1.4 4.3L8 11l-3.7 2.5 1.4-4.3L2 6.5h4.5z"/>
+      </svg>
+      Anomalies
+    </div>
+    <div class="nav-section">AI</div>
+    <div class="nav-item" data-panel="search">
+      <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
+        <circle cx="6.5" cy="6.5" r="4"/><path d="M10.5 10.5l3 3"/>
+      </svg>
+      Semantic Search
+    </div>
+    <div class="nav-item" data-panel="ask">
+      <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
+        <path d="M2 3a1 1 0 011-1h10a1 1 0 011 1v7a1 1 0 01-1 1H9l-3 3v-3H3a1 1 0 01-1-1V3z"/>
+      </svg>
+      Ask AI
+    </div>
+  </nav>
+
+  <!-- Main content -->
+  <main class="main">
+
+    <!-- ── UPLOAD ── -->
+    <div class="panel active" id="panel-upload">
+      <div class="stats" id="overviewStats">
+        <div class="stat"><div class="stat-label">Total Logs</div><div class="stat-value blue" id="statTotal">—</div></div>
+        <div class="stat"><div class="stat-label">Errors</div><div class="stat-value red" id="statErrors">—</div></div>
+        <div class="stat"><div class="stat-label">Warnings</div><div class="stat-value yellow" id="statWarnings">—</div></div>
+        <div class="stat"><div class="stat-label">Info</div><div class="stat-value green" id="statInfo">—</div></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 10V3M5 6l3-3 3 3M2 12v1a1 1 0 001 1h10a1 1 0 001-1v-1"/></svg>
+          <span class="card-title">Upload Log File</span>
+        </div>
+        <div class="card-body" style="display:flex;flex-direction:column;gap:14px;">
+          <div class="upload-zone" id="uploadZone">
+            <input type="file" id="fileInput" accept=".log">
+            <div class="upload-icon">📄</div>
+            <div class="upload-text">Drop your <strong>.log file</strong> here or click to browse</div>
+            <div class="upload-text" style="margin-top:4px;font-size:11px;">Format: YYYY-MM-DD HH:MM:SS LEVEL ServiceName Message</div>
+          </div>
+          <div style="display:flex;gap:10px;align-items:center;">
+            <button class="btn btn-primary" id="uploadBtn" onclick="uploadFile()" disabled>
+              <span id="uploadBtnText">Upload</span>
+            </button>
+            <span id="selectedFile" style="font-family:var(--mono);font-size:11px;color:var(--muted);"></span>
+          </div>
+          <div id="uploadResult" style="display:none;"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── LOGS ── -->
+    <div class="panel" id="panel-logs">
+      <div class="card">
+        <div class="card-header">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 4h12M2 8h8M2 12h5"/></svg>
+          <span class="card-title">Filter Logs</span>
+        </div>
+        <div class="card-body">
+          <div class="filters">
+            <div class="field">
+              <label>Level</label>
+              <select id="filterLevel">
+                <option value="">All levels</option>
+                <option>ERROR</option><option>WARNING</option><option>INFO</option><option>DEBUG</option><option>CRITICAL</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Service</label>
+              <input type="text" id="filterService" placeholder="e.g. PaymentService" style="width:170px;">
+            </div>
+            <div class="field">
+              <label>From</label>
+              <input type="datetime-local" id="filterStart">
+            </div>
+            <div class="field">
+              <label>To</label>
+              <input type="datetime-local" id="filterEnd">
+            </div>
+            <button class="btn btn-primary" onclick="loadLogs(1)">Search</button>
+            <button class="btn" onclick="clearFilters()">Clear</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2" width="12" height="12" rx="1.5"/><path d="M5 5h6M5 8h6M5 11h4"/></svg>
+          <span class="card-title">Results</span>
+          <span id="logsCount" style="font-family:var(--mono);font-size:10px;color:var(--muted);margin-left:auto;"></span>
+        </div>
+        <div class="card-body" style="padding:0;">
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Timestamp</th><th>Level</th><th>Service</th><th>Message</th>
+                </tr>
+              </thead>
+              <tbody id="logsBody">
+                <tr><td colspan="4"><div class="empty">Load logs using the filters above</div></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div style="padding:12px 16px;border-top:1px solid var(--border);">
+            <div class="pagination" id="pagination"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── ERROR SUMMARY ── -->
+    <div class="panel" id="panel-summary">
+      <div class="card">
+        <div class="card-header">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="6"/><path d="M8 5v4M8 11v.5"/></svg>
+          <span class="card-title">Top Errors</span>
+          <div style="margin-left:auto;display:flex;align-items:center;gap:8px;">
+            <div class="field" style="flex-direction:row;align-items:center;gap:6px;">
+              <label style="white-space:nowrap;">Top N</label>
+              <select id="summaryTopN" style="width:70px;">
+                <option>5</option><option selected>10</option><option>20</option><option>50</option>
+              </select>
+            </div>
+            <button class="btn btn-primary" onclick="loadSummary()">Load</button>
+          </div>
+        </div>
+        <div class="card-body">
+          <div id="summaryTotal" style="font-family:var(--mono);font-size:11px;color:var(--muted);margin-bottom:14px;"></div>
+          <div id="summaryList"><div class="empty">Click Load to fetch error summary</div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── TRENDS ── -->
+    <div class="panel" id="panel-trends">
+      <div class="card">
+        <div class="card-header">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="9" width="3" height="5" rx="1"/><rect x="6.5" y="5" width="3" height="9" rx="1"/><rect x="11" y="2" width="3" height="12" rx="1"/></svg>
+          <span class="card-title">Hourly Error Trends</span>
+          <div style="margin-left:auto;display:flex;align-items:center;gap:8px;">
+            <div class="field" style="flex-direction:row;align-items:center;gap:6px;">
+              <label>Hours</label>
+              <select id="trendsHours">
+                <option>12</option><option>24</option><option>48</option><option selected>72</option><option>168</option>
+              </select>
+            </div>
+            <button class="btn btn-primary" onclick="loadTrends()">Load</button>
+          </div>
+        </div>
+        <div class="card-body">
+          <div id="trendsChart"><div class="empty">Click Load to see error trends</div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── ANOMALIES ── -->
+    <div class="panel" id="panel-anomalies">
+      <div class="card">
+        <div class="card-header">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 2l1.5 4.5H14l-3.7 2.7 1.4 4.3L8 11l-3.7 2.5 1.4-4.3L2 6.5h4.5z"/></svg>
+          <span class="card-title">Anomaly Detection</span>
+          <div style="margin-left:auto;display:flex;align-items:center;gap:8px;">
+            <div class="field" style="flex-direction:row;align-items:center;gap:6px;">
+              <label>Multiplier</label>
+              <select id="anomalyMult">
+                <option value="1.5">1.5x</option><option value="2.0" selected>2.0x</option><option value="3.0">3.0x</option>
+              </select>
+            </div>
+            <button class="btn btn-primary" onclick="loadAnomalies()">Detect</button>
+          </div>
+        </div>
+        <div class="card-body" style="padding:0;">
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Hour</th><th>Errors</th><th>Average</th><th>Deviation</th><th>Status</th></tr>
+              </thead>
+              <tbody id="anomalyBody">
+                <tr><td colspan="5"><div class="empty">Click Detect to run anomaly analysis</div></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── SEMANTIC SEARCH ── -->
+    <div class="panel" id="panel-search">
+      <div class="card">
+        <div class="card-header">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="6.5" cy="6.5" r="4"/><path d="M10.5 10.5l3 3"/></svg>
+          <span class="card-title">Semantic Search</span>
+          <span style="margin-left:auto;font-family:var(--mono);font-size:10px;color:var(--orange);">requires Phase 4 AI setup</span>
+        </div>
+        <div class="card-body" style="display:flex;flex-direction:column;gap:14px;">
+          <div class="search-input-wrap">
+            <input type="text" id="searchQuery" placeholder="e.g. database connection refused" onkeydown="if(event.key==='Enter')searchSimilar()">
+            <div class="field" style="flex-direction:row;align-items:center;gap:6px;">
+              <label>Limit</label>
+              <select id="searchLimit" style="width:60px;"><option>3</option><option selected>5</option><option>10</option></select>
+            </div>
+            <button class="btn btn-primary" onclick="searchSimilar()">Search</button>
+          </div>
+          <div id="searchResults"><div class="empty">Enter a query to find semantically similar logs</div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── ASK AI ── -->
+    <div class="panel" id="panel-ask">
+      <div class="card">
+        <div class="card-header">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 3a1 1 0 011-1h10a1 1 0 011 1v7a1 1 0 01-1 1H9l-3 3v-3H3a1 1 0 01-1-1V3z"/></svg>
+          <span class="card-title">Ask AI about your logs</span>
+          <span style="margin-left:auto;font-family:var(--mono);font-size:10px;color:var(--orange);">requires Ollama + Phase 4 setup</span>
+        </div>
+        <div class="card-body">
+          <div class="ask-wrap">
+            <textarea id="askQuestion" placeholder="e.g. Why did PaymentService fail? What caused the database errors?"></textarea>
+            <div style="display:flex;gap:10px;align-items:center;">
+              <div class="field" style="flex-direction:row;align-items:center;gap:6px;">
+                <label>Window</label>
+                <select id="askWindow">
+                  <option value="6">6h</option><option value="12">12h</option>
+                  <option value="24">24h</option><option value="48">48h</option><option value="168" selected>168h</option>
+                </select>
+              </div>
+              <button class="btn btn-primary" onclick="askAI()">Ask</button>
+            </div>
+            <div id="askAnswer" style="display:none;"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const API = '';  // same origin — FastAPI serves this file
+
+// ── Clock ──────────────────────────────────────────────────────────────
+function updateClock() {
+  document.getElementById('clock').textContent = new Date().toLocaleTimeString();
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+// ── Health check / status ──────────────────────────────────────────────
+async function checkHealth() {
+  try {
+    const r = await fetch(`${API}/health`);
+    if (r.ok) {
+      document.getElementById('statusDot').style.background = 'var(--green)';
+      document.getElementById('statusDot').style.boxShadow = '0 0 6px var(--green)';
+      document.getElementById('statusText').textContent = 'api online';
+      loadOverviewStats();
+    } else { throw new Error(); }
+  } catch {
+    document.getElementById('statusDot').style.background = 'var(--red)';
+    document.getElementById('statusDot').style.boxShadow = '0 0 6px var(--red)';
+    document.getElementById('statusText').textContent = 'api offline';
+  }
+}
+checkHealth();
+
+// ── Overview stats ─────────────────────────────────────────────────────
+async function loadOverviewStats() {
+  try {
+    const [all, errors, warnings, info] = await Promise.all([
+      fetch(`${API}/logs?limit=1`).then(r=>r.json()),
+      fetch(`${API}/logs?level=ERROR&limit=1`).then(r=>r.json()),
+      fetch(`${API}/logs?level=WARNING&limit=1`).then(r=>r.json()),
+      fetch(`${API}/logs?level=INFO&limit=1`).then(r=>r.json()),
+    ]);
+    document.getElementById('statTotal').textContent    = all.total.toLocaleString();
+    document.getElementById('statErrors').textContent   = errors.total.toLocaleString();
+    document.getElementById('statWarnings').textContent = warnings.total.toLocaleString();
+    document.getElementById('statInfo').textContent     = info.total.toLocaleString();
+  } catch {}
+}
+
+// ── Nav ────────────────────────────────────────────────────────────────
+document.querySelectorAll('.nav-item').forEach(item => {
+  item.addEventListener('click', () => {
+    document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    item.classList.add('active');
+    document.getElementById('panel-' + item.dataset.panel).classList.add('active');
+  });
+});
+
+// ── Toast ──────────────────────────────────────────────────────────────
+function toast(msg, type='ok') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = `toast ${type} show`;
+  setTimeout(() => t.className = 'toast', 3000);
+}
+
+// ── Upload ─────────────────────────────────────────────────────────────
+const fileInput = document.getElementById('fileInput');
+const uploadZone = document.getElementById('uploadZone');
+
+fileInput.addEventListener('change', () => {
+  const f = fileInput.files[0];
+  if (f) {
+    document.getElementById('selectedFile').textContent = f.name;
+    document.getElementById('uploadBtn').disabled = false;
+  }
+});
+
+uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('drag'); });
+uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('drag'));
+uploadZone.addEventListener('drop', e => {
+  e.preventDefault();
+  uploadZone.classList.remove('drag');
+  const f = e.dataTransfer.files[0];
+  if (f && f.name.endsWith('.log')) {
+    fileInput.files = e.dataTransfer.files;
+    document.getElementById('selectedFile').textContent = f.name;
+    document.getElementById('uploadBtn').disabled = false;
+  } else {
+    toast('Only .log files accepted', 'err');
+  }
+});
+
+async function uploadFile() {
+  const f = fileInput.files[0];
+  if (!f) return;
+  const btn = document.getElementById('uploadBtn');
+  const txt = document.getElementById('uploadBtnText');
+  btn.disabled = true;
+  txt.innerHTML = '<span class="spin"></span> Uploading...';
+
+  try {
+    const fd = new FormData();
+    fd.append('file', f);
+    const r = await fetch(`${API}/upload-log`, { method: 'POST', body: fd });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.detail || 'Upload failed');
+
+    const res = document.getElementById('uploadResult');
+    res.style.display = 'block';
+    res.innerHTML = `
+      <div class="upload-result">
+        <div class="upload-stat"><div class="upload-stat-val" style="color:var(--accent)">${data.parsed}</div><div class="upload-stat-lbl">Parsed</div></div>
+        <div class="upload-stat"><div class="upload-stat-val" style="color:var(--green)">${data.inserted}</div><div class="upload-stat-lbl">Inserted</div></div>
+        <div class="upload-stat"><div class="upload-stat-val" style="color:var(--muted)">${data.skipped}</div><div class="upload-stat-lbl">Skipped (dupes)</div></div>
+      </div>`;
+    toast(`Uploaded: ${data.inserted} new logs inserted`, 'ok');
+    loadOverviewStats();
+  } catch (e) {
+    toast(e.message, 'err');
+  } finally {
+    btn.disabled = false;
+    txt.textContent = 'Upload';
+  }
+}
+
+// ── Logs ───────────────────────────────────────────────────────────────
+let currentPage = 1;
+const PAGE_SIZE = 50;
+
+function levelBadge(lvl) {
+  return `<span class="badge badge-${lvl}">${lvl}</span>`;
+}
+
+function fmtTs(ts) {
+  return new Date(ts).toLocaleString(undefined, {
+    month:'2-digit', day:'2-digit',
+    hour:'2-digit', minute:'2-digit', second:'2-digit'
+  });
+}
+
+async function loadLogs(page=1) {
+  currentPage = page;
+  const level   = document.getElementById('filterLevel').value;
+  const service = document.getElementById('filterService').value.trim();
+  const start   = document.getElementById('filterStart').value;
+  const end     = document.getElementById('filterEnd').value;
+
+  const params = new URLSearchParams({ limit: PAGE_SIZE, offset: (page-1)*PAGE_SIZE });
+  if (level)   params.set('level', level);
+  if (service) params.set('service', service);
+  if (start)   params.set('start_time', new Date(start).toISOString());
+  if (end)     params.set('end_time',   new Date(end).toISOString());
+
+  const tbody = document.getElementById('logsBody');
+  tbody.innerHTML = `<tr><td colspan="4"><div class="empty"><span class="spin"></span> Loading...</div></td></tr>`;
+
+  try {
+    const r = await fetch(`${API}/logs?${params}`);
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.detail);
+
+    document.getElementById('logsCount').textContent = `${data.total.toLocaleString()} results`;
+
+    if (!data.data.length) {
+      tbody.innerHTML = `<tr><td colspan="4"><div class="empty">No logs found</div></td></tr>`;
+      document.getElementById('pagination').innerHTML = '';
+      return;
+    }
+
+    tbody.innerHTML = data.data.map(row => `
+      <tr>
+        <td style="white-space:nowrap;color:var(--muted)">${fmtTs(row.timestamp)}</td>
+        <td>${levelBadge(row.level)}</td>
+        <td style="color:var(--accent);white-space:nowrap">${row.service}</td>
+        <td class="message" title="${row.message.replace(/"/g,'&quot;')}">${row.message}</td>
+      </tr>`).join('');
+
+    renderPagination(data.total, page);
+  } catch (e) {
+    tbody.innerHTML = `<tr><td colspan="4"><div class="empty" style="color:var(--red)">Error: ${e.message}</div></td></tr>`;
+  }
+}
+
+function renderPagination(total, page) {
+  const pages = Math.ceil(total / PAGE_SIZE);
+  if (pages <= 1) { document.getElementById('pagination').innerHTML=''; return; }
+  let html = `<span class="page-info">Page ${page} of ${pages}</span>`;
+  if (page > 1) html += `<button class="btn" onclick="loadLogs(${page-1})">← Prev</button>`;
+  if (page < pages) html += `<button class="btn" onclick="loadLogs(${page+1})">Next →</button>`;
+  document.getElementById('pagination').innerHTML = html;
+}
+
+function clearFilters() {
+  document.getElementById('filterLevel').value = '';
+  document.getElementById('filterService').value = '';
+  document.getElementById('filterStart').value = '';
+  document.getElementById('filterEnd').value = '';
+}
+
+// ── Error Summary ──────────────────────────────────────────────────────
+async function loadSummary() {
+  const topN = document.getElementById('summaryTopN').value;
+  const list = document.getElementById('summaryList');
+  list.innerHTML = `<div class="empty"><span class="spin"></span> Loading...</div>`;
+
+  try {
+    const r = await fetch(`${API}/error-summary?top_n=${topN}`);
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.detail);
+
+    document.getElementById('summaryTotal').textContent = `Total ERROR logs: ${data.total_errors.toLocaleString()}`;
+
+    if (!data.top_errors.length) {
+      list.innerHTML = `<div class="empty">No errors found</div>`;
+      return;
+    }
+
+    const maxCount = data.top_errors[0].count;
+    list.innerHTML = data.top_errors.map(e => `
+      <div class="error-row">
+        <div class="error-count">${e.count}</div>
+        <div class="error-info">
+          <div class="error-msg">${e.message}</div>
+          <div class="error-svc">${e.service}</div>
+          <div style="margin-top:5px;height:3px;background:var(--border);border-radius:2px;">
+            <div style="height:100%;width:${Math.round(e.count/maxCount*100)}%;background:var(--red);border-radius:2px;opacity:0.7;"></div>
+          </div>
+        </div>
+      </div>`).join('');
+  } catch (e) {
+    list.innerHTML = `<div class="empty" style="color:var(--red)">Error: ${e.message}</div>`;
+  }
+}
+
+// ── Trends ─────────────────────────────────────────────────────────────
+async function loadTrends() {
+  const hours = document.getElementById('trendsHours').value;
+  const chart = document.getElementById('trendsChart');
+  chart.innerHTML = `<div class="empty"><span class="spin"></span> Loading...</div>`;
+
+  try {
+    const r = await fetch(`${API}/error-trends?hours=${hours}`);
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.detail);
+
+    if (!data.data.length) {
+      chart.innerHTML = `<div class="empty">No error data in this window</div>`;
+      return;
+    }
+
+    const maxVal = Math.max(...data.data.map(d => d.error_count));
+    const bars = data.data.map(d => {
+      const h = maxVal > 0 ? Math.max(4, Math.round(d.error_count / maxVal * 110)) : 4;
+      const label = new Date(d.hour).toLocaleString(undefined, {month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
+      return `<div class="bar-col" title="${label}: ${d.error_count} errors">
+        <div class="bar" style="height:${h}px"></div>
+        <div class="bar-label">${label}</div>
+      </div>`;
+    }).join('');
+
+    chart.innerHTML = `
+      <div style="font-family:var(--mono);font-size:10px;color:var(--muted);margin-bottom:8px;">errors / hour · last ${hours}h</div>
+      <div class="bar-chart">${bars}</div>`;
+  } catch (e) {
+    chart.innerHTML = `<div class="empty" style="color:var(--red)">Error: ${e.message}</div>`;
+  }
+}
+
+// ── Anomalies ──────────────────────────────────────────────────────────
+async function loadAnomalies() {
+  const mult = document.getElementById('anomalyMult').value;
+  const tbody = document.getElementById('anomalyBody');
+  tbody.innerHTML = `<tr><td colspan="5"><div class="empty"><span class="spin"></span> Detecting...</div></td></tr>`;
+
+  try {
+    const r = await fetch(`${API}/anomalies?threshold_multiplier=${mult}`);
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.detail);
+
+    if (!data.anomalies.length) {
+      tbody.innerHTML = `<tr><td colspan="5"><div class="empty">Not enough data (need 3+ hours)</div></td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = data.anomalies.map(a => `
+      <tr class="${a.is_spike ? 'anomaly-spike' : ''}">
+        <td>${new Date(a.hour).toLocaleString()}</td>
+        <td>${a.error_count}</td>
+        <td>${a.average}</td>
+        <td>${a.deviation > 0 ? '+' : ''}${a.deviation}σ</td>
+        <td>${a.is_spike
+          ? `<span class="badge badge-ERROR">SPIKE</span>`
+          : `<span class="badge badge-INFO">normal</span>`}</td>
+      </tr>`).join('');
+  } catch (e) {
+    tbody.innerHTML = `<tr><td colspan="5"><div class="empty" style="color:var(--red)">Error: ${e.message}</div></td></tr>`;
+  }
+}
+
+// ── Semantic Search ────────────────────────────────────────────────────
+async function searchSimilar() {
+  const query = document.getElementById('searchQuery').value.trim();
+  if (!query) { toast('Enter a search query', 'err'); return; }
+  const limit = document.getElementById('searchLimit').value;
+  const results = document.getElementById('searchResults');
+  results.innerHTML = `<div class="empty"><span class="spin"></span> Searching...</div>`;
+
+  try {
+    const r = await fetch(`${API}/search-similar`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query, limit: parseInt(limit) })
+    });
+
+    // Safely parse — server may return plain text on errors (e.g. 500, 503)
+    const text = await r.text();
+    let data;
+    try { data = JSON.parse(text); } catch { data = null; }
+
+    if (!r.ok) {
+      // Friendly messages for known setup-related errors
+      if (r.status === 500 || r.status === 503 || r.status === 501) {
+        const detail = data?.detail || text;
+        const isSetup = detail.toLowerCase().includes('qdrant') ||
+                        detail.toLowerCase().includes('sentence') ||
+                        detail.toLowerCase().includes('not installed') ||
+                        detail.toLowerCase().includes('connect') ||
+                        detail.toLowerCase().includes('internal');
+        if (isSetup) {
+          results.innerHTML = `
+            <div class="empty" style="flex-direction:column;gap:10px;padding:30px;">
+              <div style="font-size:22px;">⚙️</div>
+              <div style="color:var(--orange);font-weight:500;">AI features not set up yet</div>
+              <div style="color:var(--muted);font-size:12px;max-width:380px;text-align:center;line-height:1.6;">
+                Semantic Search requires <strong style="color:var(--text)">Phase 4 setup</strong>:<br>
+                1. Install: <code>pip install qdrant-client sentence-transformers</code><br>
+                2. Run Qdrant: download from <strong style="color:var(--accent)">qdrant.tech</strong> and start it<br>
+                3. Index logs: <code>POST /admin/index-logs</code>
+              </div>
+              <div style="font-family:var(--mono);font-size:11px;color:var(--muted);margin-top:4px;">server said: ${detail.slice(0,120)}</div>
+            </div>`;
+          return;
+        }
+      }
+      throw new Error(data?.detail || `HTTP ${r.status}`);
+    }
+
+    if (!data.results.length) {
+      results.innerHTML = `<div class="empty">No similar logs found. Try running POST /admin/index-logs first.</div>`;
+      return;
+    }
+
+    results.innerHTML = `<div class="results-list">${data.results.map(res => `
+      <div class="result-card">
+        <div class="result-top">
+          ${levelBadge(res.level)}
+          <span style="font-family:var(--mono);font-size:11px;color:var(--accent)">${res.service}</span>
+          <span style="font-family:var(--mono);font-size:10px;color:var(--muted)">${fmtTs(res.timestamp)}</span>
+          <span class="result-score" style="margin-left:auto;">score: ${res.score}</span>
+        </div>
+        <div class="result-msg">${res.message}</div>
+      </div>`).join('')}</div>`;
+  } catch (e) {
+    results.innerHTML = `<div class="empty" style="color:var(--red)">Error: ${e.message}</div>`;
+  }
+}
+
+// ── Ask AI ─────────────────────────────────────────────────────────────
+async function askAI() {
+  const question = document.getElementById('askQuestion').value.trim();
+  if (!question) { toast('Enter a question', 'err'); return; }
+  const window_hours = parseInt(document.getElementById('askWindow').value);
+  const box = document.getElementById('askAnswer');
+  box.style.display = 'block';
+  box.className = 'answer-box';
+  box.style.borderLeftColor = 'var(--accent)';
+  box.innerHTML = '<span class="spin"></span> Analyzing logs...';
+
+  try {
+    const r = await fetch(`${API}/ask`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question, time_window_hours: window_hours })
+    });
+
+    // Safely parse — server may return plain text on errors
+    const text = await r.text();
+    let data;
+    try { data = JSON.parse(text); } catch { data = null; }
+
+    if (!r.ok) {
+      const detail = data?.detail || text;
+      const isSetup = r.status === 500 || r.status === 501 || r.status === 503;
+      if (isSetup) {
+        box.style.borderLeftColor = 'var(--orange)';
+        box.innerHTML = `
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            <div style="color:var(--orange);font-weight:500;">⚙️ AI features not set up yet</div>
+            <div style="color:var(--muted);font-size:12px;line-height:1.7;">
+              Ask AI requires <strong style="color:var(--text)">Phase 4 setup</strong>:<br>
+              1. Install: <code>pip install langchain langchain-community sentence-transformers qdrant-client</code><br>
+              2. Run Qdrant locally (download from qdrant.tech)<br>
+              3. Install Ollama from <strong style="color:var(--accent)">ollama.com</strong> and run: <code>ollama pull llama3</code><br>
+              4. Index your logs: <code>POST /admin/index-logs</code>
+            </div>
+            <div style="font-family:var(--mono);font-size:11px;color:var(--muted);">server said: ${detail.slice(0,150)}</div>
+          </div>`;
+        return;
+      }
+      throw new Error(detail || `HTTP ${r.status}`);
+    }
+
+    box.textContent = data.answer;
+  } catch (e) {
+    box.textContent = `Error: ${e.message}`;
+    box.style.borderLeftColor = 'var(--red)';
+  }
+}
+</script>
+</body>
+</html>
